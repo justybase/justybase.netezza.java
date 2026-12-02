@@ -3,6 +3,14 @@
 All notable changes to this project are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Documented
+
+- `TIMETZ` binary decoding already renders the correct offset sign and `+00`
+  for a stored zero zone (Netezza normalises `-00` to `+00`). A comment now
+  records why the zone must be negated.
+
 ## [0.1.0]
 
 ### Added

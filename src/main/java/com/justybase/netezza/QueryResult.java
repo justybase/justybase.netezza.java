@@ -355,6 +355,9 @@ final class QueryResult {
         int zone=littleInt(a,off+len-4);
         StringBuilder out=new StringBuilder();
         appendSignedTime(out,micros,false);
+        // The wire stores the zone as seconds west of UTC, so the displayed
+        // sign is the opposite of the stored one. Keep `+00` for a stored
+        // zero: Netezza normalises `-00` to `+00`, so they are one value.
         int offset=-zone;
         int abs=Math.abs(offset);
         out.append(offset<0?'-':'+').append(String.format(Locale.ROOT,"%02d",abs/3600));
