@@ -530,6 +530,11 @@ public final class Runner {
 
     private static String canonicalTimeZone(Object value) {
         String text = value.toString();
+        // java.time.OffsetTime renders UTC as `Z`; the wire contract spells the
+        // same value `+00:00`.
+        if (text.endsWith("Z") || text.endsWith("z")) {
+            return text.substring(0, text.length() - 1) + "+00:00";
+        }
         if (text.matches(".*[+-]\\d{2}$")) return text + ":00";
         if (text.matches(".*[+-]\\d{4}$")) return text.substring(0, text.length() - 2) + ":" + text.substring(text.length() - 2);
         return text;
