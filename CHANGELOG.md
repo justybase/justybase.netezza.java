@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- `sslTargetHost` connection property (and `NetezzaDataSource.setSslTargetHost`):
+  the host name presented for TLS SNI and matched against the server
+  certificate instead of the dialed host, so `sslmode=verify-full` works
+  through a loopback SSH tunnel or another forwarder whose address the
+  certificate does not name. Dialing still uses the URL host; unset, the
+  dialed host is used as before. Mirrors the .NET (1.14.0), Rust and Node
+  drivers' `SslTargetHost`/`sslTargetHost`.
+
+### Fixed
+
+- TLS sessions could never complete for `require`/`verify-ca`/`verify-full`:
+  the server's `'N'` confirmation after a successful upgrade was treated as
+  a refusal. The refusal error now applies only when no TLS session was
+  established, matching the other drivers' negotiation loop. Found while
+  verifying `sslTargetHost` against a live appliance through an SSH tunnel.
+
 ### Documented
 
 - `TIMETZ` binary decoding already renders the correct offset sign and `+00`

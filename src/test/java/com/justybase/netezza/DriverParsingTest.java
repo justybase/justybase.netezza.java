@@ -50,13 +50,26 @@ class DriverParsingTest {
     }
 
     @Test
+    void parsesSslTargetHostAndLeavesDialedHostUnchanged() throws Exception {
+        NetezzaDriver.Endpoint e = NetezzaDriver.parseUrl(
+                "jdbc:netezza://127.0.0.1:15480/DB?sslmode=verify-full&sslTargetHost=nps.example",
+                new Properties());
+        assertEquals("127.0.0.1", e.host());
+        assertEquals(15480, e.port());
+        assertEquals("nps.example", e.options().getProperty("sslTargetHost"));
+        assertNull(NetezzaDriver.parseUrl("jdbc:netezza://host/DB", new Properties())
+                .options().getProperty("sslTargetHost"));
+    }
+
+    @Test
     void rejectsMalformedUrlsAndOptionsWithJdbcState() {
         for (String url : new String[] {
                 "jdbc:netezza://host", "jdbc:netezza:///DB", "jdbc:netezza://host:0/DB",
                 "jdbc:netezza://host:abc/DB", "jdbc:netezza://host/DB?sslmode=maybe",
                 "jdbc:netezza://host/DB?connectTimeout=fast", "jdbc:netezza://host/DB?char_varchar_encoding=cp1252",
                 "jdbc:netezza://host/DB?clientType=abc", "jdbc:netezza://host/DB?clientType=40000",
-                "jdbc:netezza://host/DB?bulkInsert=maybe"
+                "jdbc:netezza://host/DB?bulkInsert=maybe",
+                "jdbc:netezza://host/DB?sslTargetHost=nz%20prod"
         }) {
             SQLException e = assertThrows(SQLException.class,
                     () -> NetezzaDriver.parseUrl(url, new Properties()), url);

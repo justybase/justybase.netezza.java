@@ -13,7 +13,7 @@ import javax.sql.DataSource;
 
 /** Standard JDBC DataSource; pooling is intentionally delegated to pool libraries. */
 public final class NetezzaDataSource implements DataSource {
-    private String serverName="localhost",databaseName,user,password,sslmode="prefer";
+    private String serverName="localhost",databaseName,user,password,sslmode="prefer",sslTargetHost;
     private String url,currentSchema,clientApplicationName,clientUser,clientHostName;
     private String charVarcharEncoding="latin1",clientType="3";
     private int portNumber=5480,loginTimeout,socketBufferSize,connectTimeout=15000,socketTimeout=30000;
@@ -101,6 +101,20 @@ public final class NetezzaDataSource implements DataSource {
      * @param s one of the documented {@code sslmode} values
      */
     public void setSslmode(String s){sslmode=s;}
+
+    /**
+     * Returns the TLS server name overriding the dialed host.
+     * @return sslTargetHost value, or {@code null} (the dialed host is used)
+     */
+    public String getSslTargetHost(){return sslTargetHost;}
+    /**
+     * Sets the host name presented for TLS SNI and matched against the
+     * certificate instead of the dialed host — for {@code verify-full}
+     * through a loopback SSH tunnel or another forwarder. TCP dialing
+     * still uses the server name.
+     * @param s host name or IP address
+     */
+    public void setSslTargetHost(String s){sslTargetHost=s;}
 
     /**
      * Returns the explicit JDBC URL, building one from the endpoint when not set.
@@ -282,6 +296,7 @@ public final class NetezzaDataSource implements DataSource {
         if(u!=null)props.setProperty("user",u);
         if(p!=null)props.setProperty("password",p);
         if(sslmode!=null)props.setProperty("sslmode",sslmode);
+        if(sslTargetHost!=null)props.setProperty("sslTargetHost",sslTargetHost);
         if(connectTimeout>=0)props.setProperty("connectTimeout",Integer.toString(connectTimeout));
         if(socketTimeout>=0)props.setProperty("socketTimeout",Integer.toString(socketTimeout));
         if(socketBufferSize>0)props.setProperty("socketBufferSize",Integer.toString(socketBufferSize));

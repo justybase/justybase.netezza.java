@@ -71,18 +71,25 @@ final class Protocol implements Closeable {
         int sec = switch(sslmode) { case "require", "verify-ca", "verify-full" -> 3; case "disable" -> 1; default -> 0; };
         writeInt(10); writeShort(11); writeInt(sec); out.flush();
         int ssl=readU8();
+        boolean tlsEstablished = ssl == 'S';
         if (ssl == 'S') {
             if (sslmode.equals("disable")) throw new IOException("Server requires TLS but sslmode=disable");
             writeInt(6); writeShort(12); out.flush();
             javax.net.ssl.SSLContext context=TlsSupport.context(options);
             SSLSocketFactory factory=context==null?(SSLSocketFactory)SSLSocketFactory.getDefault():context.getSocketFactory();
-            SSLSocket tls=(SSLSocket)factory.createSocket(socket, host, socket.getPort(), true);
+            // Peer host is the logical TLS name (SNI + endpoint identification);
+            // the socket itself is already connected to the dialed host.
+            SSLSocket tls=(SSLSocket)factory.createSocket(socket, TlsSupport.serverName(options,host), socket.getPort(), true);
             tls.setUseClientMode(true);
             if (sslmode.equals("verify-full")) { javax.net.ssl.SSLParameters params=tls.getSSLParameters(); params.setEndpointIdentificationAlgorithm("HTTPS"); tls.setSSLParameters(params); }
             tls.startHandshake(); socket=tls; in=new FastInput(tls.getInputStream()); out=tls.getOutputStream();
             ssl=readU8();
         }
-        if (ssl == 'N' && (sslmode.equals("require")||sslmode.equals("verify-ca")||sslmode.equals("verify-full")))
+        // 'N' after an established TLS session is the server's confirmation
+        // (it also answers the database frame sent before the upgrade), not
+        // a refusal: refusal is 'N' to the negotiation itself. Mirrors the
+        // other drivers' ssl-negotiate loop.
+        if (!tlsEstablished && ssl == 'N' && (sslmode.equals("require")||sslmode.equals("verify-ca")||sslmode.equals("verify-full")))
             throw new IOException("Server refused TLS while sslmode=" + sslmode);
         if (ssl != 'N') throw new IOException("Netezza SSL negotiation failed ("+(char)ssl+")");
         requestString(3, user);

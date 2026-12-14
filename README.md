@@ -184,6 +184,7 @@ Options can be supplied in the JDBC URL or in `Properties`:
 | `maxStreamBytes` | `16777216` | Maximum bytes/chars materialized from a stream setter. |
 | `bulkInsert` | `true` | Use one external-table transfer for prepared batches with two or more `INSERT ... VALUES` rows. Set to `false` to force row-by-row execution. |
 | `caCertificate` | none | PEM CA certificate (or chain) used to verify the server. May be combined with `trustStore`. |
+| `sslTargetHost` | none (the dialed host) | Host name presented for TLS SNI and matched against the certificate instead of the dialed host, for `verify-full` through a loopback SSH tunnel or another forwarder. TCP dialing still uses the URL host. |
 | `trustStore`, `trustStorePassword`, `trustStoreType` | none | Custom trust store; type is `JKS` or `PKCS12` and is inferred from the file extension when omitted. |
 | `clientCertificate`, `clientKey`, `clientKeyPassword` | none | PEM client certificate chain and PKCS#8 private key for mutual TLS; both certificate and key are required. |
 | `keyStore`, `keyStorePassword`, `keyStoreType` | none | Client key store; type is `JKS` or `PKCS12` and is inferred from the file extension when omitted. Takes precedence over the PEM client certificate options. |
@@ -620,6 +621,7 @@ Server types outside the supported JDBC surface fail explicitly instead of being
 - Supply credentials through `Properties` rather than URLs, and never commit or log passwords.
 - The LIVE suite reads credentials from `NZ_DEV_*` environment variables; test output does not print secret values.
 - Use `sslmode=verify-full` when the server certificate and host name must be verified.
+- When the connection dials a tunnel or forwarder address the certificate does not name (for example `jdbc:netezza://127.0.0.1:15480/DB?sslmode=verify-full&sslTargetHost=nps.example`), set `sslTargetHost` (or `NetezzaDataSource.setSslTargetHost`) to the certificate's host name; dialing still uses the URL host.
 - Custom CAs, trust stores and client certificates are supported through `caCertificate`, `trustStore` and the `clientCertificate`/`clientKey` or `keyStore` options; private keys are read locally and never sent to the server.
 
 ## License

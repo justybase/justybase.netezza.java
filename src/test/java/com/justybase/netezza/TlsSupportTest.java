@@ -66,6 +66,33 @@ class TlsSupportTest {
         assertNull(TlsSupport.context(new Properties()));
     }
 
+    @Test
+    void serverNameDefaultsToTheDialedHost() throws Exception {
+        assertEquals("nz.example", TlsSupport.serverName(new Properties(), "nz.example"));
+        assertEquals("::1", TlsSupport.serverName(new Properties(), "[::1]"));
+
+        Properties blank = new Properties();
+        blank.setProperty("sslTargetHost", "  ");
+        assertEquals("nz.example", TlsSupport.serverName(blank, "nz.example"));
+    }
+
+    @Test
+    void serverNamePrefersTheConfiguredTargetHost() throws Exception {
+        Properties options = new Properties();
+        options.setProperty("sslTargetHost", "  nps.example ");
+        assertEquals("nps.example", TlsSupport.serverName(options, "127.0.0.1"));
+    }
+
+    @Test
+    void serverNameRejectsEmbeddedWhitespace() {
+        Properties options = new Properties();
+        options.setProperty("sslTargetHost", "nz prod");
+        SQLException error = assertThrows(SQLException.class,
+                () -> TlsSupport.serverName(options, "127.0.0.1"));
+        assertEquals("08001", error.getSQLState());
+        assertTrue(error.getMessage().contains("sslTargetHost"));
+    }
+
     private static Path createStore(Path directory) throws Exception {
         Path tool = keytool();
         Path store = directory.resolve("store.p12");

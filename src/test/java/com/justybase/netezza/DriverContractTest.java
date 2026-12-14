@@ -68,6 +68,7 @@ class DriverContractTest {
         dataSource.setSocketTimeout(2000);
         dataSource.setCharVarcharEncoding("utf8");
         dataSource.setClientType("7");
+        dataSource.setSslTargetHost("nps.example");
         Properties properties = new Properties();
         properties.setProperty("applicationName", "unit");
         dataSource.setProperties(properties);
@@ -85,6 +86,7 @@ class DriverContractTest {
         assertEquals(2000, dataSource.getSocketTimeout());
         assertEquals("utf8", dataSource.getCharVarcharEncoding());
         assertEquals("7", dataSource.getClientType());
+        assertEquals("nps.example", dataSource.getSslTargetHost());
         assertEquals("unit", dataSource.getProperties().getProperty("applicationName"));
     }
 
@@ -98,7 +100,7 @@ class DriverContractTest {
                 byName.get("sslmode").choices);
         for (String name : new String[]{"connectTimeout", "socketTimeout", "clientType", "char_varchar_encoding",
                 "currentSchema", "applicationName", "clientApplicationName", "clientUser", "clientHostName",
-                "socketBufferSize", "maxStreamBytes", "bulkInsert", "caCertificate", "trustStore", "trustStorePassword",
+                "socketBufferSize", "maxStreamBytes", "bulkInsert", "caCertificate", "sslTargetHost", "trustStore", "trustStorePassword",
                 "trustStoreType", "clientCertificate", "clientKey", "clientKeyPassword", "keyStore",
                 "keyStorePassword", "keyStoreType"}) {
             assertNotNull(byName.get(name), name);

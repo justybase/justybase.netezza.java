@@ -134,6 +134,24 @@ final class TlsSupport {
         catch(IllegalArgumentException e){throw new SQLException("Invalid PEM private key encoding","08001",e);}
     }
 
+    /**
+     * The peer name JSSE presents for SNI and (for {@code verify-full}) matches
+     * against the certificate: the {@code sslTargetHost} option when set, else
+     * the dialed host. The underlying socket is already connected to the
+     * dialed host, so this changes only TLS naming — which is what makes
+     * {@code verify-full} work through a loopback SSH tunnel or another
+     * forwarder whose address the certificate does not name.
+     */
+    static String serverName(Properties options,String host)throws SQLException{
+        String target=trim(options.getProperty("sslTargetHost"));
+        if(target!=null)target=target.trim();
+        String name=target==null?host:target;
+        if(name.codePoints().anyMatch(Character::isWhitespace))
+            throw new SQLException("Invalid sslTargetHost '"+name+"' (expected a host name or IP address without whitespace)","08001");
+        if(name.startsWith("[")&&name.endsWith("]"))name=name.substring(1,name.length()-1);
+        return name;
+    }
+
     private static String storeType(String path){
         String lower=path.toLowerCase(java.util.Locale.ROOT);
         return lower.endsWith(".p12")||lower.endsWith(".pfx")||lower.endsWith(".pkcs12")?"PKCS12":"JKS";

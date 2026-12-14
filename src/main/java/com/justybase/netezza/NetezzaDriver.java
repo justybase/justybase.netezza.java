@@ -81,6 +81,7 @@ public final class NetezzaDriver implements Driver {
         validateStoreType(options, "trustStoreType");
         validateStoreType(options, "keyStoreType");
         validateClientType(options);
+        validateSslTargetHost(options);
         options.putIfAbsent("connectTimeout", "15000");
         options.putIfAbsent("socketTimeout", "30000");
         options.putIfAbsent("clientType", "3");
@@ -158,6 +159,19 @@ public final class NetezzaDriver implements Driver {
         }
     }
 
+    private static void validateSslTargetHost(Properties options) throws SQLException {
+        String value = options.getProperty("sslTargetHost");
+        if (value == null) return;
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            options.remove("sslTargetHost");
+            return;
+        }
+        if (trimmed.codePoints().anyMatch(Character::isWhitespace))
+            throw new SQLException("Invalid sslTargetHost value (expected a host name or IP address without whitespace)", "08001");
+        options.setProperty("sslTargetHost", trimmed);
+    }
+
     private static String decode(String value) throws SQLException {
         try {
             return URLDecoder.decode(value, StandardCharsets.UTF_8);
@@ -190,6 +204,7 @@ public final class NetezzaDriver implements Driver {
         properties.add(property("maxStreamBytes",options.getProperty("maxStreamBytes","16777216"),"Maximum bytes/chars materialized from a stream setter",false));
         properties.add(choice("bulkInsert",options.getProperty("bulkInsert","true"),"Use one external-table transfer for prepared batches of two or more INSERT rows",false,new String[]{"true","false"}));
         properties.add(property("caCertificate",options.getProperty("caCertificate"),"PEM CA certificate path for TLS verification",false));
+        properties.add(property("sslTargetHost",options.getProperty("sslTargetHost"),"TLS server name (SNI and certificate host-name check) overriding the dialed host",false));
         properties.add(property("trustStore",options.getProperty("trustStore"),"TLS trust store path",false));
         properties.add(property("trustStorePassword",null,"TLS trust store password",false));
         properties.add(choice("trustStoreType",options.getProperty("trustStoreType","JKS"),"TLS trust store type",false,new String[]{"JKS","PKCS12"}));
