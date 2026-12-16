@@ -180,6 +180,30 @@ class BulkInsertLiveTest {
         }
     }
 
+    @Test
+    void externalTableTransfersDisabledFallsBackToRowByRow() throws Exception {
+        Properties properties = LiveTestSupport.connectionProperties();
+        properties.setProperty("externalTableTransfers", "false");
+        try (Connection plain = DriverManager.getConnection(LiveTestSupport.url(), properties);
+             Statement statement = plain.createStatement()) {
+            statement.execute("CREATE TEMP TABLE JAVA_BULK_SWITCH (ID INT)");
+            try (PreparedStatement insert = plain.prepareStatement("INSERT INTO JAVA_BULK_SWITCH VALUES (?)")) {
+                insert.setInt(1, 1);
+                insert.addBatch();
+                insert.setInt(1, 2);
+                insert.addBatch();
+                int[] counts = insert.executeBatch();
+                assertEquals(2, counts.length);
+                assertEquals(1, counts[0]);
+                assertEquals(1, counts[1]);
+            }
+            try (ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM JAVA_BULK_SWITCH")) {
+                rows.next();
+                assertEquals(2, rows.getInt(1));
+            }
+        }
+    }
+
     private static void add(PreparedStatement insert, int id, String name, BigDecimal amount,
                             LocalDate date, LocalDateTime timestamp, Boolean flag) throws Exception {
         insert.setInt(1, id);

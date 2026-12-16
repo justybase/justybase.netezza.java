@@ -60,6 +60,30 @@ class ExternalTableLiveTest {
 
     @Test
     @Timeout(60)
+    void nestedNativePathRoundTripsUnderLocalDataDir() throws Exception {
+        Path nested = Files.createDirectories(tempDirectory.resolve("nested native path").resolve("deeper"));
+        Path file = nested.resolve("native.dat");
+        String sqlFile = file.toAbsolutePath().toString().replace("'", "''");
+        String logDir = tempDirectory.toAbsolutePath().toString().replace("'", "''");
+        LiveTestSupport.execute(connection,
+                "CREATE EXTERNAL TABLE '" + sqlFile + "' USING (REMOTESOURCE 'jdbc' DELIMITER '|' LOGDIR '" +
+                        logDir + "') AS SELECT * FROM JAVA_EXT_SOURCE");
+        assertTrue(Files.isRegularFile(file));
+        String content = Files.readString(file);
+        assertTrue(content.contains("1|one"), content);
+        assertTrue(content.contains("2|two"), content);
+
+        LiveTestSupport.execute(connection, "CREATE TEMP TABLE JAVA_EXT_NESTED_DEST (ID INT, VAL VARCHAR(20))");
+        LiveTestSupport.execute(connection,
+                "INSERT INTO JAVA_EXT_NESTED_DEST SELECT * FROM EXTERNAL '" + sqlFile +
+                        "' USING (REMOTESOURCE 'jdbc' DELIMITER '|' LOGDIR '" + logDir + "')");
+        assertEquals(2, LiveTestSupport.queryInt(connection, "SELECT COUNT(*) FROM JAVA_EXT_NESTED_DEST"));
+        assertEquals(3, LiveTestSupport.queryInt(connection, "SELECT SUM(ID) FROM JAVA_EXT_NESTED_DEST"));
+        assertSentinel();
+    }
+
+    @Test
+    @Timeout(60)
     void exportsAndImportsTextExternalTable() throws Exception {
         Path file = tempDirectory.resolve("roundtrip.dat");
         String sqlFile = sqlPath(file);

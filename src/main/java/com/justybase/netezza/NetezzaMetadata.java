@@ -14,7 +14,7 @@ import java.util.logging.Logger;
 /** JDBC DatabaseMetaData backed by Netezza's catalog views. */
 final class NetezzaMetadata {
     /** Reported by {@code DatabaseMetaData.getDriverVersion}; keep in sync with pom.xml. */
-    private static final String DRIVER_VERSION = "0.1.0";
+    private static final String DRIVER_VERSION = "0.2.0";
     private static final String SYSTEM_SCHEMA_FILTER =
             " schema NOT IN ('DEFINITION_SCHEMA','INZA','NZ_QUERY_HISTORY') ";
 

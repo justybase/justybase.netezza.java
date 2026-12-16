@@ -4,9 +4,10 @@
 
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 0.2.x | Yes |
+| < 0.2 | No |
 
-Security fixes are released as a new patch version. Published GitHub Releases are immutable;
+Security fixes are released as a new patch or minor version. Published GitHub Releases are immutable;
 a fixed release gets a new version number.
 
 ## Reporting a vulnerability
@@ -26,3 +27,14 @@ advisory are prepared together before the details are made public.
   quoted SQL literals on the client: **both the SQL template and the parameter values must be trusted**.
   Validate untrusted input before passing it as a parameter.
 - `maxStreamBytes` bounds stream materialization (16 MiB by default); lower it for untrusted streams.
+- External-table transfers are authorized only by the SQL statement the client actually sent: it must name
+  `EXTERNAL` with `REMOTESOURCE` and the server-named path must match a path literal from that statement (or
+  the generated `NZ_BULK_...` marker for in-memory bulk batches). Ordinary load/unload/log files require
+  `localDataDir` confinement. Device paths are refused except a simple Windows named pipe
+  (`\\.\pipe\NAME`); logs are always written inside `localDataDir` under a validated name and type, never
+  at the server-supplied directory. A refused transfer raises `SQLException` (`08006`) and faults the
+  connection; reconnect instead of reusing it. `externalTableTransfers=false` refuses every transfer and
+  disables the bulk external path.
+- Residual risk: path checks are path-based rather than handle-based, so a local attacker able to swap
+  entries inside a writable `localDataDir` between validation and open (symlink TOCTOU) is outside this
+  model. Keep `localDataDir` private to the application account.

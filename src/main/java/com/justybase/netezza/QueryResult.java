@@ -20,6 +20,7 @@ final class QueryResult {
     long operationToken;
     private ExternalTableHandler externalTable;
     private final BulkInsertData bulkData;
+    private final ExternalTableContext externalContext;
     private int dbosVariableCount;
     private int[] dbosVariableOffsets=new int[0];
     private int dbosColumnCount, dbosFixedFieldsSize;
@@ -40,9 +41,11 @@ final class QueryResult {
     ResultSet rs; SQLException terminalError; NetezzaStatement statement;
     QueryResult(NetezzaConnection c)throws SQLException{this(c,0,null);}
     QueryResult(NetezzaConnection c,long operationToken)throws SQLException{this(c,operationToken,null);}
-    QueryResult(NetezzaConnection c,long operationToken,BulkInsertData bulkData)throws SQLException{this(c,c.protocol,configuredCharset(c),operationToken,bulkData);}
-    QueryResult(Protocol protocol)throws SQLException{this(null,protocol,StandardCharsets.UTF_8,0,null);}
-    private QueryResult(NetezzaConnection c,Protocol protocol,Charset textCharset,long operationToken,BulkInsertData bulkData)throws SQLException{connection=c;p=protocol;charVarcharCharset=textCharset;this.operationToken=operationToken;this.bulkData=bulkData;try{prime();}catch(java.io.IOException e){fail(e);throw p.io(e);}catch(SQLException e){if(externalTable!=null)externalTable.close();throw e;}}
+    QueryResult(NetezzaConnection c,long operationToken,BulkInsertData bulkData)throws SQLException{this(c,c.protocol,configuredCharset(c),operationToken,bulkData,ExternalTableContext.denyAll());}
+    QueryResult(NetezzaConnection c,long operationToken,BulkInsertData bulkData,ExternalTableContext externalContext)throws SQLException{this(c,c.protocol,configuredCharset(c),operationToken,bulkData,externalContext);}
+    QueryResult(Protocol protocol)throws SQLException{this(null,protocol,StandardCharsets.UTF_8,0,null,ExternalTableContext.denyAll());}
+    QueryResult(Protocol protocol,ExternalTableContext externalContext)throws SQLException{this(null,protocol,StandardCharsets.UTF_8,0,null,externalContext);}
+    private QueryResult(NetezzaConnection c,Protocol protocol,Charset textCharset,long operationToken,BulkInsertData bulkData,ExternalTableContext externalContext)throws SQLException{connection=c;p=protocol;charVarcharCharset=textCharset;this.operationToken=operationToken;this.bulkData=bulkData;this.externalContext=externalContext==null?ExternalTableContext.denyAll():externalContext;try{prime();}catch(java.io.IOException e){fail(e);throw p.io(e);}catch(SQLException e){if(externalTable!=null){externalTable.close();externalTable=null;}throw e;}}
     private static Charset configuredCharset(NetezzaConnection c){String name=c.options.getProperty("char_varchar_encoding","latin1");return name.equalsIgnoreCase("utf8")?StandardCharsets.UTF_8:StandardCharsets.ISO_8859_1;}
     private void prime()throws java.io.IOException,SQLException{
         while(!done){
@@ -175,8 +178,14 @@ final class QueryResult {
     SQLWarning warnings(){return firstWarning;}
     void clearWarnings(){firstWarning=null;lastWarning=null;}
     private void handleExternal(int type,int header)throws java.io.IOException,SQLException{
-        if(externalTable==null)externalTable=new ExternalTableHandler(p,bulkData);
-        externalTable.handle(type,header);
+        try{
+            if(externalTable==null)externalTable=new ExternalTableHandler(p,externalContext,bulkData);
+            externalTable.handle(type,header);
+        }catch(ExternalTableRefusedException e){
+            if(externalTable!=null){externalTable.close();externalTable=null;}
+            if(connection!=null)connection.failProtocol(e);
+            throw e;
+        }
     }
     private void doneMessage()throws SQLException{
         completeOperation();

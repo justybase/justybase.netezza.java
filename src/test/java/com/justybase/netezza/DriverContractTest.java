@@ -29,7 +29,7 @@ class DriverContractTest {
         NetezzaDriver driver = new NetezzaDriver();
         assertTrue(DriverManager.getDriver("jdbc:netezza://host/DB") instanceof NetezzaDriver);
         assertEquals(0, driver.getMajorVersion());
-        assertEquals(1, driver.getMinorVersion());
+        assertEquals(2, driver.getMinorVersion());
         assertFalse(driver.jdbcCompliant());
         assertNotNull(driver.getParentLogger());
         assertNotNull(DriverManager.getDriver("jdbc:netezza://host/DB").getParentLogger());
@@ -60,6 +60,8 @@ class DriverContractTest {
         dataSource.setReadOnly(true);
         dataSource.setAutoCommit(false);
         dataSource.setBulkInsert(false);
+        dataSource.setExternalTableTransfers(false);
+        dataSource.setLocalDataDir("/tmp/nz-external");
         dataSource.setClientApplicationName("app");
         dataSource.setClientUser("reader");
         dataSource.setClientHostName("client-1");
@@ -78,6 +80,8 @@ class DriverContractTest {
         assertEquals(Boolean.TRUE, dataSource.getReadOnly());
         assertEquals(Boolean.FALSE, dataSource.getAutoCommit());
         assertEquals(Boolean.FALSE, dataSource.getBulkInsert());
+        assertEquals(Boolean.FALSE, dataSource.getExternalTableTransfers());
+        assertEquals("/tmp/nz-external", dataSource.getLocalDataDir());
         assertEquals("app", dataSource.getClientApplicationName());
         assertEquals("reader", dataSource.getClientUser());
         assertEquals("client-1", dataSource.getClientHostName());
@@ -100,7 +104,8 @@ class DriverContractTest {
                 byName.get("sslmode").choices);
         for (String name : new String[]{"connectTimeout", "socketTimeout", "clientType", "char_varchar_encoding",
                 "currentSchema", "applicationName", "clientApplicationName", "clientUser", "clientHostName",
-                "socketBufferSize", "maxStreamBytes", "bulkInsert", "caCertificate", "sslTargetHost", "trustStore", "trustStorePassword",
+                "socketBufferSize", "maxStreamBytes", "bulkInsert", "externalTableTransfers", "localDataDir",
+                "caCertificate", "sslTargetHost", "trustStore", "trustStorePassword",
                 "trustStoreType", "clientCertificate", "clientKey", "clientKeyPassword", "keyStore",
                 "keyStorePassword", "keyStoreType"}) {
             assertNotNull(byName.get(name), name);

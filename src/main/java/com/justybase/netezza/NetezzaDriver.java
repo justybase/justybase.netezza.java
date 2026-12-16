@@ -78,6 +78,13 @@ public final class NetezzaDriver implements Driver {
         validateNonNegative(options, "socketBufferSize", 0);
         validateNonNegative(options, "maxStreamBytes", 16777216);
         validateBoolean(options, "bulkInsert", true);
+        validateBoolean(options, "externalTableTransfers", true);
+        String localDataDir = options.getProperty("localDataDir");
+        if (localDataDir != null) {
+            if (localDataDir.isBlank()) options.remove("localDataDir");
+            else if (localDataDir.indexOf('\0') >= 0)
+                throw new SQLException("Invalid localDataDir value", "08001");
+        }
         validateStoreType(options, "trustStoreType");
         validateStoreType(options, "keyStoreType");
         validateClientType(options);
@@ -86,6 +93,7 @@ public final class NetezzaDriver implements Driver {
         options.putIfAbsent("socketTimeout", "30000");
         options.putIfAbsent("clientType", "3");
         options.putIfAbsent("bulkInsert", "true");
+        options.putIfAbsent("externalTableTransfers", "true");
         return new Endpoint(decode(host), port, database, options);
     }
 
@@ -203,6 +211,8 @@ public final class NetezzaDriver implements Driver {
         properties.add(property("socketBufferSize",options.getProperty("socketBufferSize","0"),"Socket send/receive buffer size; 0 uses the OS default",false));
         properties.add(property("maxStreamBytes",options.getProperty("maxStreamBytes","16777216"),"Maximum bytes/chars materialized from a stream setter",false));
         properties.add(choice("bulkInsert",options.getProperty("bulkInsert","true"),"Use one external-table transfer for prepared batches of two or more INSERT rows",false,new String[]{"true","false"}));
+        properties.add(choice("externalTableTransfers",options.getProperty("externalTableTransfers","true"),"Allow server-requested external-table file transfers (false refuses all and disables bulk transfers)",false,new String[]{"true","false"}));
+        properties.add(property("localDataDir",options.getProperty("localDataDir"),"Directory confining ordinary external-table load/unload and log files",false));
         properties.add(property("caCertificate",options.getProperty("caCertificate"),"PEM CA certificate path for TLS verification",false));
         properties.add(property("sslTargetHost",options.getProperty("sslTargetHost"),"TLS server name (SNI and certificate host-name check) overriding the dialed host",false));
         properties.add(property("trustStore",options.getProperty("trustStore"),"TLS trust store path",false));
@@ -224,7 +234,7 @@ public final class NetezzaDriver implements Driver {
         DriverPropertyInfo property=property(name,value,description,required);property.choices=choices;return property;
     }
     @Override public int getMajorVersion() { return 0; }
-    @Override public int getMinorVersion() { return 1; }
+    @Override public int getMinorVersion() { return 2; }
     @Override public boolean jdbcCompliant() { return false; }
     @Override public Logger getParentLogger() { return Logger.getLogger("com.justybase.netezza"); }
 }

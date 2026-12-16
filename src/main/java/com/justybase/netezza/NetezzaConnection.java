@@ -255,7 +255,9 @@ final class NetezzaConnection implements InvocationHandler {
         if(holdability!=ResultSet.CLOSE_CURSORS_AT_COMMIT)throw new SQLFeatureNotSupportedException("Netezza supports only CLOSE_CURSORS_AT_COMMIT holdability","0A000");
     }
     private void checkOpen()throws SQLException{if(closed)throw new SQLException("Connection is closed","08003");}
-    synchronized void failProtocol(java.io.IOException cause){if(!closed){closed=true;stopTimeout();protocol.abort();}}
+    synchronized void failProtocol(java.io.IOException cause){faultProtocol();}
+    synchronized void failProtocol(SQLException cause){faultProtocol();}
+    private void faultProtocol(){if(!closed){closed=true;stopTimeout();protocol.abort();}}
     private void stopTimeout(){
         activeOperation=Long.MIN_VALUE;
         operationTimedOut=false;
@@ -310,7 +312,7 @@ final class NetezzaConnection implements InvocationHandler {
     synchronized void executeInternal(String sql)throws SQLException{checkOpen();if(activeResult!=null)activeResult.finish();try{protocol.query(sql);drain();}catch(java.io.IOException e){throw protocol.io(e);}}
     private void transactionCommand(String sql)throws SQLException{checkOpen();executeInternal(sql);}
     private void drain()throws SQLException,java.io.IOException{drain(protocol);}
-    private void drain(Protocol p)throws SQLException,java.io.IOException{SQLException error=null;while(true){int t=p.readMessageType();int h=p.readInt();if(t=='Z'){if(error!=null)throw error;return;}if(t=='E'){SQLException e=Protocol.serverError(frame(p,t,h));if(error==null)error=e;}else if(t=='Y'){p.readInt();int n=p.readInt();p.readExact(n);}else if(t=='N'){addWarning(Protocol.noticeWarning(frame(p,t,h)));}else if(t=='C'||t=='T'||t=='D'||t=='X'||t=='I'||t=='P')frame(p,t,h);}}
+    private void drain(Protocol p)throws SQLException,java.io.IOException{SQLException error=null;while(true){int t=p.readMessageType();int h=p.readInt();if(t=='Z'){if(error!=null)throw error;return;}if(t=='u'||t=='U'||t=='l'||t=='e'){if(p==protocol){closed=true;stopTimeout();}p.abort();throw new ExternalTableRefusedException("the current statement did not name an EXTERNAL table with REMOTESOURCE");}if(t=='x'){p.readExact(4);continue;}if(t=='E'){SQLException e=Protocol.serverError(frame(p,t,h));if(error==null)error=e;}else if(t=='Y'){p.readInt();int n=p.readInt();p.readExact(n);}else if(t=='N'){addWarning(Protocol.noticeWarning(frame(p,t,h)));}else if(t=='C'||t=='T'||t=='D'||t=='X'||t=='I'||t=='P')frame(p,t,h);}}
     private byte[] frame(Protocol p,int t,int h)throws java.io.IOException{int n=p.readInt();if(n<0||n>Protocol.MAX_MESSAGE)throw new java.io.IOException("Invalid backend payload length "+n+" type="+(char)t+" header="+h);return p.readExact(n);}
     synchronized NetezzaStatement createStatement(String sql)throws SQLException{checkOpen();lastStatement=new NetezzaStatement(this,sql,false);return lastStatement;}
     private String readCurrentSchema(Protocol p)throws SQLException,java.io.IOException{
@@ -409,7 +411,7 @@ final class NetezzaConnection implements InvocationHandler {
         timeoutFuture=timeoutSeconds>0?TIMEOUT_SCHEDULER.schedule(()->timeoutOperation(operationToken),timeoutSeconds,TimeUnit.SECONDS):null;
         try{
             protocol.query(sql);
-            activeResult=new QueryResult(this,operationToken,bulkData);
+            activeResult=new QueryResult(this,operationToken,bulkData,ExternalTableContext.forStatement(options,sql));
             return activeResult;
         }
         catch(SQLException e){

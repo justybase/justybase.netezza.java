@@ -115,6 +115,11 @@ public final class Runner {
     }
 
     private static Connection openConnection(Settings s, String sslmode, int socketTimeout) throws SQLException {
+        return openConnection(s, sslmode, socketTimeout, null);
+    }
+
+    private static Connection openConnection(Settings s, String sslmode, int socketTimeout, String localDataDir)
+            throws SQLException {
         String host = s.host.contains(":") && !s.host.startsWith("[") ? "[" + s.host + "]" : s.host;
         String url = "jdbc:netezza://" + host + ":" + s.port + "/" + encodePath(s.database);
         Properties p = new Properties();
@@ -123,6 +128,7 @@ public final class Runner {
         p.setProperty("sslmode", sslmode);
         p.setProperty("connectTimeout", Integer.toString(s.connectTimeout));
         p.setProperty("socketTimeout", Integer.toString(socketTimeout > 0 ? socketTimeout : s.socketTimeout));
+        if (localDataDir != null) p.setProperty("localDataDir", localDataDir);
         return DriverManager.getConnection(url, p);
     }
 
@@ -327,34 +333,39 @@ public final class Runner {
         }
         String sqlDirectory = directory.toAbsolutePath().toString().replace('\\', '/').replace("'", "''");
         String externalFile = sqlDirectory + "/export.txt";
-        try {
-            String[] statements = {
-                    "DROP TABLE " + source + " IF EXISTS",
-                    "DROP TABLE " + destination + " IF EXISTS",
-                    "CREATE TABLE " + source + " (ID INTEGER, LABEL VARCHAR(20)) DISTRIBUTE ON (ID)",
-                    "INSERT INTO " + source + " VALUES (1, 'one')",
-                    "INSERT INTO " + source + " VALUES (2, 'two')",
-                    "CREATE EXTERNAL TABLE '" + externalFile + "' USING (REMOTESOURCE 'jdbc' DELIMITER '|' LOGDIR '" +
-                            sqlDirectory + "') AS SELECT * FROM " + source,
-                    "CREATE TABLE " + destination + " (ID INTEGER, LABEL VARCHAR(20)) DISTRIBUTE ON (ID)",
-                    "INSERT INTO " + destination + " SELECT * FROM EXTERNAL '" + externalFile +
-                            "' USING (REMOTESOURCE 'jdbc' DELIMITER '|' LOGDIR '" + sqlDirectory + "')"
-            };
-            for (String statement : statements) executeSql(c, statement, List.of(), null, settings);
-            List<Map<String, Object>> sets = executeSql(c,
-                    "SELECT COUNT(*)::INTEGER AS row_count, COALESCE(SUM(ID), 0)::INTEGER AS checksum FROM " + destination,
-                    List.of(), null, settings);
-            if (sets.isEmpty()) throw new SQLException("External round-trip query returned no result set", "HY000");
-            @SuppressWarnings("unchecked")
-            List<List<Object>> rows = (List<List<Object>>) sets.get(0).get("rows");
-            List<Map<String, Object>> columns = List.of(
-                    column("row_count", "INTEGER", "int4"), column("checksum", "INTEGER", "int4"));
-            return resultSet(columns, rows);
-        } finally {
-            for (String statement : new String[]{"DROP TABLE " + source + " IF EXISTS", "DROP TABLE " + destination + " IF EXISTS"}) {
-                try { executeSql(c, statement, List.of(), null, settings); }
-                catch (SQLException ignored) {}
+        try (Connection externalConnection = openConnection(
+                settings, settings.sslmode, 0, directory.toAbsolutePath().normalize().toString())) {
+            try {
+                String[] statements = {
+                        "DROP TABLE " + source + " IF EXISTS",
+                        "DROP TABLE " + destination + " IF EXISTS",
+                        "CREATE TABLE " + source + " (ID INTEGER, LABEL VARCHAR(20)) DISTRIBUTE ON (ID)",
+                        "INSERT INTO " + source + " VALUES (1, 'one')",
+                        "INSERT INTO " + source + " VALUES (2, 'two')",
+                        "CREATE EXTERNAL TABLE '" + externalFile + "' USING (REMOTESOURCE 'jdbc' DELIMITER '|' LOGDIR '" +
+                                sqlDirectory + "') AS SELECT * FROM " + source,
+                        "CREATE TABLE " + destination + " (ID INTEGER, LABEL VARCHAR(20)) DISTRIBUTE ON (ID)",
+                        "INSERT INTO " + destination + " SELECT * FROM EXTERNAL '" + externalFile +
+                                "' USING (REMOTESOURCE 'jdbc' DELIMITER '|' LOGDIR '" + sqlDirectory + "')"
+                };
+                for (String statement : statements)
+                    executeSql(externalConnection, statement, List.of(), null, settings);
+                List<Map<String, Object>> sets = executeSql(externalConnection,
+                        "SELECT COUNT(*)::INTEGER AS row_count, COALESCE(SUM(ID), 0)::INTEGER AS checksum FROM " + destination,
+                        List.of(), null, settings);
+                if (sets.isEmpty()) throw new SQLException("External round-trip query returned no result set", "HY000");
+                @SuppressWarnings("unchecked")
+                List<List<Object>> rows = (List<List<Object>>) sets.get(0).get("rows");
+                List<Map<String, Object>> columns = List.of(
+                        column("row_count", "INTEGER", "int4"), column("checksum", "INTEGER", "int4"));
+                return resultSet(columns, rows);
+            } finally {
+                for (String statement : new String[]{"DROP TABLE " + source + " IF EXISTS", "DROP TABLE " + destination + " IF EXISTS"}) {
+                    try { executeSql(externalConnection, statement, List.of(), null, settings); }
+                    catch (SQLException ignored) {}
+                }
             }
+        } finally {
             try (var paths = Files.walk(directory)) {
                 paths.sorted(Comparator.reverseOrder()).forEach(path -> {
                     try { Files.deleteIfExists(path); } catch (IOException ignored) {}

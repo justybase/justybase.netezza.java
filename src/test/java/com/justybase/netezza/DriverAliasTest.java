@@ -17,7 +17,7 @@ class DriverAliasTest {
         assertTrue(driver.acceptsURL("jdbc:netezza://localhost:5480/JUST_DATA"));
         assertFalse(driver.acceptsURL("jdbc:postgresql://localhost/JUST_DATA"));
         assertEquals(0, driver.getMajorVersion());
-        assertEquals(1, driver.getMinorVersion());
+        assertEquals(2, driver.getMinorVersion());
         assertFalse(driver.jdbcCompliant());
         assertNotNull(driver.getParentLogger());
         assertNotNull(DriverManager.getDriver("jdbc:netezza://localhost:5480/JUST_DATA"));

@@ -46,6 +46,7 @@ public final class LiveTestSupport {
         properties.setProperty("sslmode", Optional.ofNullable(value("NZ_DEV_SSLMODE")).orElse("prefer"));
         properties.setProperty("connectTimeout", Optional.ofNullable(value("NZ_CONFORMANCE_CONNECT_TIMEOUT")).orElse("15000"));
         properties.setProperty("socketTimeout", Optional.ofNullable(value("NZ_CONFORMANCE_SOCKET_TIMEOUT")).orElse("30000"));
+        properties.setProperty("localDataDir", tempDir().toAbsolutePath().normalize().toString());
         return properties;
     }
 

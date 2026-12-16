@@ -463,7 +463,8 @@ final class NetezzaStatement implements InvocationHandler {
         return cached;
     }
     private boolean bulkInsertEnabled(){
-        return Boolean.parseBoolean(connection.options.getProperty("bulkInsert","true"));
+        return Boolean.parseBoolean(connection.options.getProperty("bulkInsert","true"))
+                && !"false".equalsIgnoreCase(connection.options.getProperty("externalTableTransfers","true"));
     }
     private Object unwrap(Class<?> c)throws SQLException{if(c.isInstance(proxy))return proxy;throw new SQLException("Not a wrapper for "+c.getName());}
     private void check()throws SQLException{if(closed)throw new SQLException("Statement is closed","07000");}

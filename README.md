@@ -9,8 +9,8 @@
   <img alt="Verified on Java 17, 21, 25" src="https://img.shields.io/badge/verified-17%2F21%2F25-0F766E?style=flat-square">
   <img alt="JDBC 4.3" src="https://img.shields.io/badge/JDBC-4.3-0F766E?style=flat-square">
   <img alt="Runtime dependencies: 0" src="https://img.shields.io/badge/runtime%20dependencies-0-A3C614?style=flat-square">
-  <img alt="Offline tests: 127/127" src="https://img.shields.io/badge/offline%20tests-127%2F127-0B2A5B?style=flat-square">
-  <img alt="LIVE tests: 181/181" src="https://img.shields.io/badge/LIVE%20tests-181%2F181-0F766E?style=flat-square">
+  <img alt="Offline tests: 174/174" src="https://img.shields.io/badge/offline%20tests-174%2F174-0B2A5B?style=flat-square">
+  <img alt="LIVE tests: 183/183" src="https://img.shields.io/badge/LIVE%20tests-183%2F183-0F766E?style=flat-square">
   <img alt="Conformance: 108/108" src="https://img.shields.io/badge/conformance-108%2F108-A3C614?style=flat-square">
 </p>
 
@@ -72,7 +72,7 @@ The Netezza JDBC driver 11.1.0.0 (`nzjdbc`) mentioned in the comparison sections
 | **Custom TLS trust** | Custom CA/PEM, JKS/PKCS12 trust stores and client certificates for mutual TLS, in addition to the standard `sslmode` modes. |
 | **Catalog-backed metadata** | Tables, views, columns, keys, functions, procedures, type information and capability flags are read from Netezza catalog views. |
 | **Timeouts and cancel** | `setQueryTimeout` schedules a server-side cancel and raises `SQLTimeoutException` with SQLState `57014`; the session is preserved when protocol synchronisation is certain. |
-| **External tables** | Text and `INTERNAL`/`COMPRESS` transfers over `REMOTESOURCE 'jdbc'`, including log capture and deferred error reporting. |
+| **External tables** | Text and `INTERNAL`/`COMPRESS` transfers over `REMOTESOURCE 'jdbc'`, confined to `localDataDir`, including log capture and deferred error reporting. |
 | **Bulk prepared batches** | Two or more rows in a simple `INSERT ... VALUES` batch are streamed as one external-table transfer, with automatic row-by-row fallback for unsupported statements and values. |
 | **Server notices** | `NoticeResponse` frames become `SQLWarning` chains on `Connection`, `Statement` and `ResultSet`. An optional listener receives notices as they arrive, including while a stored procedure is still running. |
 | **TLS and password auth** | Plain, MD5 and SHA-256 authentication; `sslmode` supports `disable` through `verify-full`. Kerberos/GSSAPI is rejected explicitly with SQLState `0A000`. |
@@ -93,7 +93,7 @@ The driver targets Java 17 as its baseline. `maven.compiler.release` is set to `
 
 The source deliberately uses only language features and APIs available in Java 17 (records, switch expressions, `instanceof` patterns, text blocks, `HexFormat`, `Stream.toList()`); JDBC 4.3 itself became standard in Java 17.
 
-`.github/workflows/java-matrix.yml` runs `mvn verify` on Temurin 17, 21 and 25 for every push and pull request and checks that the compiled class file is version 61. The LIVE suite (181 tests), shared conformance (108/108) and Java/C# conformance (216/216) need a live appliance and are run separately on the development machine, not in the matrix. The local [Docker LIVE matrix](#docker-live-matrix-windows--wsl2) runs the same 181 LIVE tests on all three JDKs against that appliance.
+`.github/workflows/java-matrix.yml` runs `mvn verify` on Temurin 17, 21 and 25 for every push and pull request and checks that the compiled class file is version 61. The LIVE suite (183 tests), shared conformance (108/108) and Java/C# conformance (216/216) need a live appliance and are run separately on the development machine, not in the matrix. The local [Docker LIVE matrix](#docker-live-matrix-windows--wsl2) runs the same 183 LIVE tests on all three JDKs against that appliance.
 
 ## Build and install
 
@@ -113,7 +113,7 @@ After `mvn install`, the driver can be referenced as:
 <dependency>
   <groupId>com.justybase</groupId>
   <artifactId>netezza-sql</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -182,7 +182,9 @@ Options can be supplied in the JDBC URL or in `Properties`:
 | `char_varchar_encoding` | `latin1` | `latin1` or `utf8` for `CHAR`/`VARCHAR`; `NCHAR`/`NVARCHAR` are always decoded as UTF-8. |
 | `socketBufferSize` | `0` | Socket send/receive buffer size; `0` uses the OS default. |
 | `maxStreamBytes` | `16777216` | Maximum bytes/chars materialized from a stream setter. |
-| `bulkInsert` | `true` | Use one external-table transfer for prepared batches with two or more `INSERT ... VALUES` rows. Set to `false` to force row-by-row execution. |
+| `bulkInsert` | `true` | Use one external-table transfer for prepared batches with two or more `INSERT ... VALUES` rows. Set to `false` to force row-by-row execution. The external path is used only when `externalTableTransfers` is also `true`. |
+| `externalTableTransfers` | `true` | Kill switch for server-requested external-table file transfers (`l`/`u`/`U`/`e`). `false` refuses every transfer and also forces prepared bulk batches to row-by-row inserts. |
+| `localDataDir` | none | Directory confining ordinary external-table load/unload targets and log files. Server-named paths must match a literal path from the `EXTERNAL` statement and resolve inside this directory. |
 | `caCertificate` | none | PEM CA certificate (or chain) used to verify the server. May be combined with `trustStore`. |
 | `sslTargetHost` | none (the dialed host) | Host name presented for TLS SNI and matched against the certificate instead of the dialed host, for `verify-full` through a loopback SSH tunnel or another forwarder. TCP dialing still uses the URL host. |
 | `trustStore`, `trustStorePassword`, `trustStoreType` | none | Custom trust store; type is `JKS` or `PKCS12` and is inferred from the file extension when omitted. |
@@ -217,7 +219,7 @@ PEM private keys must be PKCS#8 (`BEGIN PRIVATE KEY` or `BEGIN ENCRYPTED PRIVATE
 - Query timeouts: `Statement.setQueryTimeout` schedules a server-side cancel, raises `SQLTimeoutException` with SQLState `57014`, and preserves the session when protocol synchronisation is certain. If synchronisation is uncertain, the physical connection is closed rather than reused.
 - `Statement.cancel()` works concurrently with a blocking `execute()` and is protected by an operation generation token against late cancels.
 - TLS negotiation for all `sslmode` values; plain, MD5 and SHA-256 password authentication. Kerberos/GSSAPI is rejected explicitly with SQLState `0A000`.
-- External tables over local files with `REMOTESOURCE 'jdbc'`: export, import, compressed internal format, log capture and deferred error reporting. Virtual streams, `COPY` and `load_data` are outside the current surface.
+- External tables over local files with `REMOTESOURCE 'jdbc'`: export, import, compressed internal format, log capture and deferred error reporting. Ordinary transfers require `localDataDir` and a literal path in the statement; transfers are gated on the sent SQL statement, refusals fault the connection, and `externalTableTransfers=false` is the kill switch. Virtual streams, `COPY` and `load_data` are outside the current surface.
 - Server notices: `SQLWarning` chains on `Connection`, `Statement` and `ResultSet`, plus `NetezzaConnectionExt.setNoticeListener(...)` for notices delivered while a procedure is still executing.
 - `PreparedStatement` parameters are rendered as SQL literals on the client. Use only trusted SQL templates and parameter values; this is not server-side bind support.
 
@@ -292,8 +294,29 @@ The callback runs on the thread that reads the protocol response. It must be fas
 
 The file is local to the client; the driver streams it over the existing JDBC connection. Paths are embedded in SQL, so callers must quote/escape them for their environment.
 
+Ordinary load, unload and log transfers are confined to `localDataDir`.
+A server-requested transfer is accepted only for the statement just sent,
+only when it names `EXTERNAL` with `REMOTESOURCE` and a literal path matching
+the server-named path, and only when the resolved path stays inside
+`localDataDir`. Windows device paths are refused except a simple named pipe
+(`\\.\pipe\NAME`). Log files are always written inside `localDataDir` under
+a validated simple name and log type, and never overwrite an existing log.
+A refused transfer raises `SQLException` (`08006`) and faults the connection;
+reconnect instead of reusing it. In-memory prepared bulk batches need no
+`localDataDir`. Set `externalTableTransfers=false` to refuse every transfer
+when the application does not use external tables.
+
+Configure `localDataDir` in the connection URL or `Properties` before using
+external tables, for example:
+
 ```java
 Path file = Files.createTempFile("export-", ".dat");
+Properties p = new Properties();
+p.setProperty("user", "reader");
+p.setProperty("password", "secret");
+p.setProperty("localDataDir", file.getParent().toAbsolutePath().toString());
+Connection c = DriverManager.getConnection(url, p);
+
 String sqlFile = file.toAbsolutePath().toString().replace("'", "''");
 String logDir = file.getParent().toAbsolutePath().toString().replace("'", "''");
 
@@ -325,7 +348,7 @@ try (PreparedStatement insert = c.prepareStatement(
 }
 ```
 
-The bulk path supports numbers, strings, booleans, `NULL`, `DATE`/`TIME`/`TIMESTAMP`, `TIMETZ` and the corresponding `java.time` values. It automatically falls back to row-by-row execution for `INSERT ... SELECT`, multi-row `VALUES`, binary/LOB parameters, unsupported control characters and any statement the parser cannot rewrite safely. `bulkInsert=false` disables the optimization for a connection. The transfer is one server statement, so a load failure is atomic and `BatchUpdateException.getUpdateCounts()` is empty; row-by-row fallback keeps its usual partial-count behaviour.
+The bulk path supports numbers, strings, booleans, `NULL`, `DATE`/`TIME`/`TIMESTAMP`, `TIMETZ` and the corresponding `java.time` values. It automatically falls back to row-by-row execution for `INSERT ... SELECT`, multi-row `VALUES`, binary/LOB parameters, unsupported control characters and any statement the parser cannot rewrite safely. `bulkInsert=false` disables the optimization for a connection; `externalTableTransfers=false` refuses all server-requested external-table transfers and also forces this row-by-row fallback. The transfer is one server statement, so a load failure is atomic and `BatchUpdateException.getUpdateCounts()` is empty; row-by-row fallback keeps its usual partial-count behaviour.
 
 ## Testing
 
@@ -344,24 +367,24 @@ The post-bulk audit compared every `java.sql` interface method with the JDBC 4.3
 - `setObject` rejects unsupported values instead of inserting `toString()` output;
 - bulk planning rejects `DEFAULT` in a `VALUES` tuple and falls back to the original statement.
 
-### Offline suite — 127 tests
+### Offline suite — 174 tests
 
 | Area | Classes | Tests |
 |---|---|---:|
-| Driver registration, URLs and options | `DriverContractTest`, `DriverParsingTest`, `DriverAliasTest` | 19 |
+| Driver registration, URLs and options | `DriverContractTest`, `DriverParsingTest`, `DriverAliasTest` | 21 |
 | Prepared SQL and parameter edges | `PreparedSqlTest`, `PreparedSqlEdgeTest` | 18 |
 | Wire protocol, codecs and notices | `ProtocolUnitTest`, `ProtocolRobustnessTest`, `QueryResultCodecTest`, `NoticeProtocolTest` | 45 |
 | Metadata result shapes | `MetadataResultSetsTest` | 3 |
 | Multi-result navigation | `MultipleResultsTest` | 3 |
-| External-table handler | `ExternalTableHandlerTest` | 6 |
+| External-table gate and handlers | `ExternalTableHandlerTest`, `ExternalTableSqlTest`, `ExternalTableSecurityTest`, `ExternalTableFakeServerTest` | 48 |
 | Bulk insert planning and rendering | `BulkInsertTest` | 13 |
 | Escape processing | `JdbcEscapeProcessorTest` | 7 |
 | JDBC type mapping and coercion | `JdbcTypeSupportTest` | 7 |
 | LOB wrappers | `LobUnitTest` | 3 |
-| TLS trust/key material | `TlsSupportTest` | 3 |
-| **Total** | | **127** |
+| TLS trust/key material | `TlsSupportTest` | 6 |
+| **Total** | | **174** |
 
-### LIVE suite — 181 tests
+### LIVE suite — 183 tests
 
 | Area | Classes | Tests |
 |---|---|---:|
@@ -372,15 +395,15 @@ The post-bulk audit compared every `java.sql` interface method with the JDBC 4.3
 | Transactions and error recovery | `TransactionLiveTest`, `ErrorRecoveryLiveTest` | 17 |
 | Concurrency, timeouts and resource lifecycle | `ConcurrencyLiveTest`, `TimeoutCancelLiveTest`, `ResourceLifecycleLiveTest` | 24 |
 | Catalog metadata | `JdbcMetadataLiveTest`, `JdbcMetadataDdlLiveTest`, `MetadataAdvancedLiveTest` | 21 |
-| External tables | `ExternalTableLiveTest`, `ExternalTableBulkLiveTest` | 12 |
-| Bulk prepared inserts | `BulkInsertLiveTest` | 5 |
+| External tables | `ExternalTableLiveTest`, `ExternalTableBulkLiveTest` | 13 |
+| Bulk prepared inserts | `BulkInsertLiveTest` | 6 |
 | Notices and warnings | `NoticeLiveTest` | 4 |
 | JDBC 4.3 surface, metadata and DataSource | `Jdbc43SurfaceLiveTest` | 6 |
 | JDBC surface audit regressions | `JdbcGapsLiveTest` | 10 |
 | Escape processing | `EscapeProcessingLiveTest` | 3 |
 | LOBs and streams | `LobStreamLiveTest` | 4 |
 | Callable statements | `CallableStatementLiveTest` | 4 |
-| **Total** | | **181** |
+| **Total** | | **183** |
 
 Key scenarios include:
 
@@ -392,8 +415,8 @@ Key scenarios include:
 - errors: standard SQLState mapping for syntax, missing relation/column, cast, division, not-null and interval, plus recovery and connection validity after each failure;
 - concurrency: parallel statements, timeout/cancel, cross-thread close/abort and statement tracking;
 - metadata: catalogs, schemas, table/column patterns, keys, functions/procedures, capability flags and empty result shapes;
-- external tables: 20,000-row text and `INTERNAL`/`COMPRESS` round-trips, `NVARCHAR` unicode, NULLs, paths with spaces, comma/semicolon delimiters, malformed imports and export failures;
-- bulk prepared inserts: single external-table transfer for multi-row `INSERT ... VALUES` batches, unicode/control characters, NULLs, temporal and numeric values, 500-row chunking, binary and `INSERT ... SELECT` fallback, and `bulkInsert=false`;
+- external tables: `localDataDir`-confined 20,000-row text and `INTERNAL`/`COMPRESS` round-trips, `NVARCHAR` unicode, NULLs, nested native and forward-slash paths, paths with spaces, comma/semicolon delimiters, malformed imports and export failures;
+- bulk prepared inserts: single external-table transfer for multi-row `INSERT ... VALUES` batches, unicode/control characters, NULLs, temporal and numeric values, 500-row chunking, binary and `INSERT ... SELECT` fallback, and `bulkInsert=false` / `externalTableTransfers=false` row-by-row fallback;
 - notices: NZPLSQL `RAISE NOTICE` chains on connection/statement/result set, listener delivery while a procedure is still running, notices retained after a procedure error, and listener exceptions isolated from the protocol;
 - JDBC 4.3 surface: `ParameterMetaData` after every setter family, best-effort prepared `getMetaData()` for `SELECT`/`WITH`, `Calendar`/`Map`/`Class`/scale overloads, `DataSource` connection properties, client info round-trips and metadata size/capability limits;
 - escape processing: `{fn ...}`, `{d ...}`, `{t ...}`, `{ts ...}`, `LIKE ... {escape ...}` and `nativeSQL`, including verbatim pass-through when escape processing is disabled;
@@ -473,7 +496,7 @@ Prerequisites:
 .\docker\live\run-live-matrix.ps1 -JavaVersions 17,25 -DryRun
 ```
 
-Each JDK gets its own image, container and Surefire reports under `target\docker-live\jdk-<version>`. Runs are sequential because the LIVE tests share the conformance schema; use `-Schema` to point at a different one. A named Docker volume caches `/root/.m2/repository`; `-CleanCache` forces a fresh dependency download. `pwsh -File ... -JavaVersions 17,25` is accepted as well. Verified locally: **181/181 on each of Java 17, 21 and 25**.
+Each JDK gets its own image, container and Surefire reports under `target\docker-live\jdk-<version>`. Runs are sequential because the LIVE tests share the conformance schema; use `-Schema` to point at a different one. A named Docker volume caches `/root/.m2/repository`; `-CleanCache` forces a fresh dependency download. `pwsh -File ... -JavaVersions 17,25` is accepted as well. The matrix runs the same 183 LIVE tests on Java 17, 21 and 25.
 
 ## Conformance
 
@@ -638,4 +661,4 @@ See [LICENSE](LICENSE) for the full license text.
 
 ## Status
 
-Version `0.1.0` - first public release. The driver targets Java 17 and is verified by CI on Java 17, 21 and 25. The 127-test offline suite, the 181-test LIVE suite (also green on all three JDKs through the ephemeral Docker/WSL2 matrix), the shared conformance corpus (108/108 for `full`, 216/216 for Java + C#) and the opt-in four-scenario bulk-insert performance suite are green on the test appliance. Release jars are published as GitHub Releases and in GitHub Packages under `com.justybase:netezza-sql:0.1.0`, including sources and javadoc.
+Version `0.2.0` adds `localDataDir` confinement and the `externalTableTransfers` kill switch, gates server-requested external-table file transfers on the SQL statement the client actually sent, and adds `sslTargetHost`. The driver targets Java 17 and is verified by CI on Java 17, 21 and 25. The 174-test offline suite, the 183-test LIVE suite, the shared conformance corpus (108/108 for `full`, 216/216 for Java + C#) and the opt-in four-scenario bulk-insert performance suite are green on the test appliance. Release jars are published as GitHub Releases and in GitHub Packages under `com.justybase:netezza-sql:0.2.0`, including sources and javadoc.

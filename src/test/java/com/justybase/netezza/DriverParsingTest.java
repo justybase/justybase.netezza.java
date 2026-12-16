@@ -22,6 +22,32 @@ class DriverParsingTest {
         assertEquals("30000", e.options().getProperty("socketTimeout"));
         assertEquals("3", e.options().getProperty("clientType"));
         assertEquals("true", e.options().getProperty("bulkInsert"));
+        assertEquals("true", e.options().getProperty("externalTableTransfers"));
+        assertNull(e.options().getProperty("localDataDir"));
+    }
+
+    @Test
+    void parsesExternalTableOptionsAndRejectsInvalidKillSwitch() throws Exception {
+        NetezzaDriver.Endpoint e = NetezzaDriver.parseUrl(
+                "jdbc:netezza://host/DB?externalTableTransfers=false&localDataDir=C%3A%5Cdata%5Cusers",
+                new Properties());
+        assertEquals("false", e.options().getProperty("externalTableTransfers"));
+        assertEquals("C:\\data\\users", e.options().getProperty("localDataDir"));
+
+        Properties supplied = new Properties();
+        supplied.setProperty("localDataDir", "/tmp/nz-external");
+        supplied.setProperty("externalTableTransfers", "FALSE");
+        NetezzaDriver.Endpoint fromProps = NetezzaDriver.parseUrl("jdbc:netezza://host/DB", supplied);
+        assertEquals("/tmp/nz-external", fromProps.options().getProperty("localDataDir"));
+        assertEquals("false", fromProps.options().getProperty("externalTableTransfers"));
+
+        NetezzaDriver.Endpoint blank = NetezzaDriver.parseUrl(
+                "jdbc:netezza://host/DB?localDataDir=%20%20", new Properties());
+        assertNull(blank.options().getProperty("localDataDir"));
+
+        SQLException error = assertThrows(SQLException.class, () -> NetezzaDriver.parseUrl(
+                "jdbc:netezza://host/DB?externalTableTransfers=maybe", new Properties()));
+        assertEquals("08001", error.getSQLState());
     }
 
     @Test
@@ -69,6 +95,8 @@ class DriverParsingTest {
                 "jdbc:netezza://host/DB?connectTimeout=fast", "jdbc:netezza://host/DB?char_varchar_encoding=cp1252",
                 "jdbc:netezza://host/DB?clientType=abc", "jdbc:netezza://host/DB?clientType=40000",
                 "jdbc:netezza://host/DB?bulkInsert=maybe",
+                "jdbc:netezza://host/DB?externalTableTransfers=maybe",
+                "jdbc:netezza://host/DB?localDataDir=a%00b",
                 "jdbc:netezza://host/DB?sslTargetHost=nz%20prod"
         }) {
             SQLException e = assertThrows(SQLException.class,

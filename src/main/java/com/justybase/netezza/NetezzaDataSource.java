@@ -17,7 +17,8 @@ public final class NetezzaDataSource implements DataSource {
     private String url,currentSchema,clientApplicationName,clientUser,clientHostName;
     private String charVarcharEncoding="latin1",clientType="3";
     private int portNumber=5480,loginTimeout,socketBufferSize,connectTimeout=15000,socketTimeout=30000;
-    private Boolean readOnly,autoCommit,bulkInsert;
+    private Boolean readOnly,autoCommit,bulkInsert,externalTableTransfers;
+    private String localDataDir;
     private PrintWriter logWriter;
     private NetezzaNoticeListener noticeListener;
     private final Properties properties=new Properties();
@@ -172,6 +173,30 @@ public final class NetezzaDataSource implements DataSource {
     public void setBulkInsert(Boolean value){bulkInsert=value;}
 
     /**
+     * Returns the external-table transfer kill switch.
+     * @return transfer flag, or {@code null} to use the driver default
+     */
+    public Boolean getExternalTableTransfers(){return externalTableTransfers;}
+    /**
+     * Enables or disables server-requested external-table file transfers.
+     * @param value transfer flag; {@code false} refuses every transfer and
+     *              makes bulk prepared batches fall back to row-by-row inserts
+     */
+    public void setExternalTableTransfers(Boolean value){externalTableTransfers=value;}
+
+    /**
+     * Returns the directory confining ordinary external-table files.
+     * @return localDataDir value, or {@code null} when not configured
+     */
+    public String getLocalDataDir(){return localDataDir;}
+    /**
+     * Sets the directory ordinary external-table load, unload and log files
+     * must stay inside.
+     * @param value directory path, or {@code null} to require no local files
+     */
+    public void setLocalDataDir(String value){localDataDir=value;}
+
+    /**
      * Returns the application name sent during the handshake.
      * @return application name, or {@code null}
      */
@@ -303,6 +328,8 @@ public final class NetezzaDataSource implements DataSource {
         if(charVarcharEncoding!=null)props.setProperty("char_varchar_encoding",charVarcharEncoding);
         if(clientType!=null)props.setProperty("clientType",clientType);
         if(bulkInsert!=null)props.setProperty("bulkInsert",Boolean.toString(bulkInsert));
+        if(externalTableTransfers!=null)props.setProperty("externalTableTransfers",Boolean.toString(externalTableTransfers));
+        if(localDataDir!=null)props.setProperty("localDataDir",localDataDir);
         if(clientApplicationName!=null)props.setProperty("clientApplicationName",clientApplicationName);
         if(clientUser!=null)props.setProperty("clientUser",clientUser);
         if(clientHostName!=null)props.setProperty("clientHostName",clientHostName);
